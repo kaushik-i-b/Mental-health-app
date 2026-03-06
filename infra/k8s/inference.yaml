@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inference
+  namespace: mental-assistant
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: inference
+  template:
+    metadata:
+      labels:
+        app: inference
+    spec:
+      nodeSelector:
+        node-role.kubernetes.io/inference: "true"
+      containers:
+      - name: llama-cpp
+        image: ghcr.io/ggml-org/llama.cpp:server
+        args:
+        - "-m"
+        - "/models/llama-3.1-8b-instruct-q4_k_m.gguf"
+        - "--host"
+        - "0.0.0.0"
+        - "--port"
+        - "8081"
+        ports:
+        - containerPort: 8081
+        volumeMounts:
+        - mountPath: /models
+          name: model-pv
+      - name: faster-whisper
+        image: ghcr.io/speech-stack/faster-whisper-cpu:latest
+        ports:
+        - containerPort: 9001
+      - name: piper-tts
+        image: ghcr.io/speech-stack/piper:latest
+        ports:
+        - containerPort: 9002
+      volumes:
+      - name: model-pv
+        persistentVolumeClaim:
+          claimName: model-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inference
+  namespace: mental-assistant
+spec:
+  selector:
+    app: inference
+  ports:
+  - name: llm
+    port: 8081
+    targetPort: 8081
+  - name: stt
+    port: 9001
+    targetPort: 9001
+  - name: tts
+    port: 9002
+    targetPort: 9002
